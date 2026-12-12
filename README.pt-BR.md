@@ -6,6 +6,8 @@ Configuração, scripts e medições para rodar o Qwen4-35B-A3B (Q4_K_M) como ag
 
 **Resultado:** cerca de 19 tokens/s de geração numa janela de 128k, estável de 16 mil até os 112 mil tokens alcançados até agora. Sem o ajuste abaixo, a velocidade caía para cerca de 5 t/s entre 112 e 128 mil.
 
+Na janela de 256k, as primeiras respostas ficaram em cerca de 21 t/s depois de liberar a placa dos monitores e programas abertos ([detalhes](#libere-a-placa-ligue-os-monitores-na-gpu-integrada)).
+
 O ajuste é uma variável de ambiente que o build SYCL oficial do llama.cpp já tem, desligada por padrão:
 
 ```powershell
@@ -23,8 +25,8 @@ Mediana da velocidade de cada resposta em sessões reais de programação no Ope
 | 16k–32k | 13,0 t/s | **19,4 t/s** |
 | 32k–48k | 9,7 t/s | **19,0 t/s** |
 | 48k–64k | sem dados | **19,3 t/s** |
-| 64k–80k | 7,1 t/s | **19,2 t/s** |
-| 80k–96k | 6,6 t/s (1 resposta) | **18,7 t/s** |
+| 64k–80k | 7,1 t/s | **19,4 t/s** |
+| 80k–96k | 6,6 t/s (1 resposta) | **18,8 t/s** |
 | 96k–112k | sem dados | **18,7 t/s** |
 | 112k–128k | 5,0 t/s | ainda não alcançado |
 | 128k–144k | 4,6 t/s | não testado |
@@ -38,10 +40,27 @@ A leitura do prompt ficou em torno de 180 a 240 t/s nos dois casos.
 ### Como ler esses números
 
 - São sessões reais de trabalho em uma máquina, não um benchmark controlado. Os prompts foram diferentes em cada caso.
-- A maioria das respostas com a opção desligada vem de uma janela de 256k com 26 camadas MoE na CPU. As com a opção ligada vêm de uma janela de 128k com 22. Na faixa de 16k a 32k há respostas com a opção desligada nas duas configurações, e ambas deram cerca de 13 t/s. Ou seja, a janela não explica a diferença.
+- A maioria das respostas com a opção desligada vem de uma janela de 256k com 26 camadas MoE na CPU. As com a opção ligada, na primeira tabela, vêm de uma janela de 128k com 22. Na faixa de 16k a 32k há respostas com a opção desligada nas duas configurações, e ambas deram cerca de 13 t/s. Ou seja, a janela não explica a diferença.
 - **A qualidade das respostas não foi medida.** A documentação do llama.cpp não diz se a atenção esparsa muda o resultado. O agente seguiu trabalhando normalmente nas minhas sessões, mas isso não é um teste de qualidade.
 
 Os dados de cada resposta estão em [`results/`](results). Para gerar a mesma tabela com o seu histórico do OpenCode, use [`scripts/opencode_speed.py`](scripts/opencode_speed.py).
+
+## Libere a placa: ligue os monitores na GPU integrada
+
+O Windows e os programas abertos usavam cerca de 1,5 GB da A770. Deixei os dois monitores ligados na placa-mãe, que usa a UHD 770, e reiniciei o PC. Isso abriu espaço para mais quatro camadas MoE na A770.
+
+| Janela de 256k, atenção esparsa ligada | Antes | Depois, com o PC reiniciado |
+|---|---:|---:|
+| VRAM livre antes de carregar | 14.681 MiB | **16.246 MiB** |
+| Camadas MoE na CPU | 26 | **22** |
+| VRAM em uso com o modelo carregado | não anotado | 15.240 MB |
+| Geração, até 16k tokens | 17,7 t/s (4 respostas) | **21,8 t/s** (1 resposta) |
+| Geração, 16k a 32k tokens | 18,3 t/s (3 respostas) | **20,3 t/s** (2 respostas) |
+| Leitura do prompt | cerca de 200 t/s | **cerca de 260 t/s** |
+
+A amostra ainda é pequena, e o maior contexto aqui é de 36 mil tokens. Trocar os cabos sem reiniciar liberou só uns 150 MiB, porque os programas abertos continuaram na A770.
+
+![Log do llama-server com janela de 256k, gerando a cerca de 22 tokens por segundo](docs/server-log-256k.png)
 
 ## Hardware e software
 
@@ -75,7 +94,7 @@ A API compatível com OpenAI fica em `http://127.0.0.1:8080/v1`.
 | `-NoSparse` | desliga a atenção esparsa, para comparar |
 | `-DryRun` | mostra o comando sem iniciar nada |
 
-Este script é uma versão genérica dos atalhos que uso, com os mesmos ajustes do servidor. Até agora só conferi a sintaxe dele, sem executá-lo. A atenção esparsa com janela de 256k ou com visão ainda não foi testada.
+Este script é uma versão genérica dos atalhos que uso, com os mesmos ajustes do servidor. Até agora só conferi a sintaxe dele, sem executá-lo. A atenção esparsa com visão ainda não foi testada.
 
 Se o Windows bloquear o script, rode com `powershell -ExecutionPolicy Bypass -File scripts\start-qwen4-35b.ps1 ...`.
 
@@ -89,7 +108,7 @@ Se o Windows bloquear o script, rode com `powershell -ExecutionPolicy Bypass -Fi
 | 128k | 22 | 14,2 GB | 23,3 t/s |
 | 256k | 26 | 14,4 GB | 21,5 t/s |
 
-Os valores supõem cerca de 14,7 GB de VRAM livre. Com menos, o script manda mais camadas para a CPU.
+Os valores supõem cerca de 14,7 GB de VRAM livre. Com menos, o script manda mais camadas para a CPU. Com mais, traz camadas de volta para a GPU: com a placa vazia, 22 em 256k e 18 em 128k. O valor de 128k eu ainda não executei.
 
 **`GGML_SYCL_ENABLE_GRAPH=1`.** A geração foi de 39,9 para 47,7 t/s (+19,6%) no `llama-bench` com o Qwen3.5-9B.
 
@@ -143,7 +162,7 @@ Exemplo para o `opencode.jsonc`:
 ## Falta testar
 
 - Qualidade das respostas com a atenção esparsa ligada e desligada
-- Atenção esparsa com 256k e com visão
+- Atenção esparsa acima de 112 mil tokens e com visão
 - O build Vulkan nas mesmas condições
 - Outras placas Arc
 

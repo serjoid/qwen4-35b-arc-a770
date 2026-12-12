@@ -72,6 +72,12 @@ if ($NCpuMoe -lt 0) {
         if ($free -lt 14300) {
             $NCpuMoe = [math]::Min(38, $NCpuMoe + [int][math]::Ceiling((14400 - $free) / 480.0))
         }
+        # Nothing else on the card (monitors on the iGPU): move layers back to the GPU; vision keeps more slack
+        # Placa sem outros programas (monitores na iGPU): traz camadas de volta para a GPU; com visao, folga maior
+        elseif ($free -ge 15200) {
+            $base = if ($Mmproj) { 14700 } else { 14200 }
+            $NCpuMoe -= [int][math]::Floor(($free - $base) / 500.0)
+        }
         Write-Host "Free VRAM / VRAM livre: $free MiB"
     }
 }

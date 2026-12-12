@@ -1,0 +1,9 @@
+model,context_tokens,generated_tokens,decode_seconds,tokens_per_second
+qwen4-35b-a3b-256k,9685,146,8.25,17.71
+qwen4-35b-a3b-256k,12593,113,6.18,18.28
+qwen4-35b-a3b-256k,12824,146,8.42,17.33
+qwen4-35b-a3b-256k,15420,128,7.23,17.7
+qwen4-35b-a3b-256k,16531,1004,54.92,18.28
+qwen4-35b-a3b-256k,16974,161,8.48,18.99
+qwen4-35b-a3b-256k,25086,529,29.9,17.69
+qwen4-35b-a3b-256k,36444,308,16.73,18.41
