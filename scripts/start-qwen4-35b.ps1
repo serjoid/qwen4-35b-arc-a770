@@ -10,6 +10,10 @@
     .\start-qwen4-35b.ps1 -LlamaDir C:\llama-sycl -Model C:\models\Qwen4-35B-A3B-Q4_K_M.gguf -Context 262144
 
 .EXAMPLE
+    # Setup in use now / configuracao em uso: Unsloth UD-IQ4_XS, 256k, vision / visao, batch 1024
+    .\start-qwen4-35b.ps1 -LlamaDir C:\llama-sycl -Model C:\models\Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf -Mmproj C:\models\mmproj-BF16.gguf -Context 262144 -NCpuMoe 24 -UBatch 1024
+
+.EXAMPLE
     # Only print the command / so mostra o comando
     .\start-qwen4-35b.ps1 -LlamaDir C:\llama-sycl -Model C:\models\Qwen4-35B-A3B-Q4_K_M.gguf -DryRun
 #>
@@ -26,6 +30,9 @@ param(
     [int]$NCpuMoe = -1,
     [int]$Threads = 12,
     [int]$ThreadsBatch = 16,
+    # Physical batch; 1024 reads prompts faster but needs about 650 MB more VRAM
+    # Batch fisico; 1024 le o prompt mais rapido, mas pede uns 650 MB a mais de VRAM
+    [ValidateSet(512, 1024, 2048)][int]$UBatch = 512,
     [int]$Port = 8080,
     # Turns sparse attention off, for A/B tests / desliga a atencao esparsa, para comparar
     [switch]$NoSparse,
@@ -62,6 +69,8 @@ $env:GGML_SYCL_SPARSE_FA         = if ($NoSparse) { "0" } else { "1" }
 if ($NCpuMoe -lt 0) {
     $NCpuMoe = @{ 32768 = 18; 131072 = 22; 262144 = 26 }[$Context]
     if ($Mmproj) { $NCpuMoe += 2 }
+    # Room for the larger batch / espaco para o batch maior
+    $NCpuMoe += @{ 512 = 0; 1024 = 1; 2048 = 3 }[$UBatch]
     $ErrorActionPreference = "Continue"
     $list = & $server --list-devices 2>&1 | Out-String
     $ErrorActionPreference = "Stop"
@@ -94,7 +103,7 @@ $serverArgs = @(
     "-fa", "on",
     "-ctk", "q8_0", "-ctv", "q8_0",
     "-t", "$Threads", "-tb", "$ThreadsBatch",
-    "-b", "2048", "-ub", "512",
+    "-b", "2048", "-ub", "$UBatch",
     "--jinja",
     "--reasoning-format", "deepseek",
     "--temp", "0.6", "--top-p", "0.95", "--top-k", "20",
